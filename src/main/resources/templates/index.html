@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LandlordBooks</title>
+  <link rel="stylesheet" th:href="@{/app.css}">
+</head>
+<body>
+<header class="top">
+  <h1>LandlordBooks</h1>
+  <p class="sub" th:if="${demo}">Demo data: fake properties and amounts.</p>
+</header>
+
+<main>
+  <p class="flash" th:if="${message}" th:text="${message}"></p>
+  <p class="flash err" th:if="${error}" th:text="${error}"></p>
+
+  <section>
+    <h2>Record a transaction</h2>
+    <p class="hint">Rent received: debit Operating checking, credit Rental income.
+      An expense paid: debit the expense, credit Operating checking.</p>
+    <form method="post" th:action="@{/entries}" class="entry">
+      <label>Date <input type="date" id="date" name="date" th:value="${today}" required></label>
+      <label>Property
+        <select id="propertyId" name="propertyId">
+          <option value="">None</option>
+          <option th:each="p : ${properties}" th:value="${p.id()}" th:text="${p.name()}"></option>
+        </select>
+      </label>
+      <label>Debit account
+        <select id="debitAccountId" name="debitAccountId" required>
+          <option th:each="a : ${accounts}" th:value="${a.id()}" th:text="${a.label()}"></option>
+        </select>
+      </label>
+      <label>Credit account
+        <select id="creditAccountId" name="creditAccountId" required>
+          <option th:each="a : ${accounts}" th:value="${a.id()}" th:text="${a.label()}"></option>
+        </select>
+      </label>
+      <label>Amount <input id="amount" name="amount" inputmode="decimal" placeholder="0.00" required></label>
+      <label>Memo <input id="memo" name="memo"></label>
+      <label>Reference <input id="reference" name="reference" placeholder="Check number"></label>
+      <button type="submit">Post entry</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Profit and loss by property</h2>
+    <form method="get" th:action="@{/}" class="range">
+      <label>From <input type="date" id="from" name="from" th:value="${pl.from()}"></label>
+      <label>To <input type="date" id="to" name="to" th:value="${pl.to()}"></label>
+      <button type="submit">Update</button>
+    </form>
+    <div class="scroll">
+      <table class="pl">
+        <thead>
+        <tr><th>Account</th><th class="n" th:each="c : ${pl.columns()}" th:text="${c}"></th></tr>
+        </thead>
+        <tbody th:each="s : ${pl.sections()}">
+        <tr class="sec"><th th:colspan="${pl.columns().size() + 1}" th:text="${s.title()}"></th></tr>
+        <tr th:each="r : ${s.rows()}">
+          <td th:text="${r.account()}"></td>
+          <td class="n" th:each="v : ${r.amounts()}" th:text="${@fmt.moneyOrDash(v)}"></td>
+        </tr>
+        <tr class="tot">
+          <td th:text="|Total ${#strings.toLowerCase(s.title())}|"></td>
+          <td class="n" th:each="v : ${s.totals()}" th:text="${@fmt.money(v)}"></td>
+        </tr>
+        </tbody>
+        <tfoot>
+        <tr class="net">
+          <td>Net income</td>
+          <td class="n" th:each="v : ${pl.netIncome()}" th:text="${@fmt.money(v)}"></td>
+        </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Balance sheet</h2>
+    <p class="hint" th:text="|As of ${bs.asOf()}|"></p>
+    <table class="bs">
+      <tbody th:each="s : ${bs.sections()}">
+      <tr class="sec"><th colspan="2" th:text="${s.title()}"></th></tr>
+      <tr th:each="r : ${s.rows()}">
+        <td th:text="${r.account()}"></td>
+        <td class="n" th:text="${@fmt.moneyOrDash(r.balance())}"></td>
+      </tr>
+      <tr class="tot">
+        <td th:text="|Total ${#strings.toLowerCase(s.title())}|"></td>
+        <td class="n" th:text="${@fmt.money(s.total())}"></td>
+      </tr>
+      </tbody>
+    </table>
+    <p th:if="${bs.balanced()}" class="check"
+       th:text="|Balanced: assets ${@fmt.money(bs.assets().total())} = liabilities plus equity ${@fmt.money(bs.liabilitiesAndEquity())}.|"></p>
+    <p th:unless="${bs.balanced()}" class="check err">Out of balance. That means a bug.</p>
+  </section>
+
+  <section>
+    <h2>Journal</h2>
+    <p class="hint">Posted entries can't be edited. Reverse posts a new entry that cancels the old one.</p>
+    <article class="je" th:each="e : ${journal}" th:classappend="${e.reversedById() != null} ? 'reversed'">
+      <header>
+        <b th:text="|#${e.id()}|"></b>
+        <span th:text="${e.date()}"></span>
+        <span th:text="${e.memo()}"></span>
+        <span class="mute" th:if="${e.reference() != null}" th:text="${e.reference()}"></span>
+        <span class="tag" th:if="${e.reversesEntryId() != null}" th:text="|Reverses #${e.reversesEntryId()}|"></span>
+        <span class="tag" th:if="${e.reversedById() != null}" th:text="|Reversed by #${e.reversedById()}|"></span>
+        <form th:if="${e.reversible()}" method="post" th:action="@{/entries/{id}/reverse(id=${e.id()})}">
+          <button type="submit">Reverse</button>
+        </form>
+      </header>
+      <table>
+        <tr th:each="l : ${e.lines()}">
+          <td th:text="${l.account()}"></td>
+          <td class="mute" th:text="${l.property()}"></td>
+          <td class="n" th:text="${@fmt.moneyOrBlank(l.debit())}"></td>
+          <td class="n" th:text="${@fmt.moneyOrBlank(l.credit())}"></td>
+        </tr>
+      </table>
+    </article>
+  </section>
+</main>
+
+<footer th:text="${integrity}"></footer>
+</body>
+</html>
